@@ -200,7 +200,7 @@ function Set-PsMcpCodexRegistration {
         if ($listed | Select-String -Pattern '^photoshop_full_mcp\s') {
             Invoke-PsMcpCommand -FilePath 'codex' -Arguments @('mcp', 'remove', 'photoshop_full_mcp') -FailureMessage 'Could not replace the existing Photoshop MCP registration'
         }
-        Invoke-PsMcpCommand -FilePath 'codex' -Arguments @('mcp', 'add', 'photoshop_full_mcp', '--', 'node', $EntryPoint) -FailureMessage 'Codex MCP registration failed'
+        Invoke-PsMcpCommand -FilePath 'codex' -Arguments @('mcp', 'add', 'photoshop_full_mcp', '--env', 'PS_MCP_APPROVAL_MODE=panel', '--', 'node', $EntryPoint) -FailureMessage 'Codex MCP registration failed'
     } catch {
         if ($configPath) {
             if ($hadConfig) {
