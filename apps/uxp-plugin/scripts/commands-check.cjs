@@ -155,7 +155,7 @@ Module._load = function load(request, parent, isMain) {
     const layerTransformIds = ["layer.translate", "layer.scale", "layer.rotate"];
     const publicControlIds = ["document.artboard_list", "layer.kind_inspect", "mask.properties_get", "mask.properties_set", "history.state_list", "history.state_activate"];
     const catalog = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../catalog/commands.json"), "utf8"));
-    const commandSource = fs.readFileSync(path.resolve(__dirname, "../lib/commands.js"), "utf8");
+    const commandSource = fs.readFileSync(path.resolve(__dirname, "../lib/commands.js"), "utf8").replace(/\r\n/g, "\n");
     assert(commandSource.includes("attempt < 3"), "modal execution must retry bounded transient contention");
     assert(commandSource.includes("timeOut: 5"), "modal execution must wait up to five seconds for Photoshop to release short-lived modal scopes");
     assert(commandSource.includes('modalBehavior: "execute"'), "batchPlay inside executeAsModal must execute within the owned modal scope");
