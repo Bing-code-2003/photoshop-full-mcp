@@ -164,7 +164,7 @@ global.fetch = async (url, options) => {
     assert.deepStrictEqual(paired, { serverId: "shared-server", port: 38453 });
     assert.strictEqual(calls.some((call) => new URL(call.url).pathname === "/v1/pair"), true, "a plugin with cleared storage must be able to re-pair an already-paired server");
     assert.deepStrictEqual([...new Set(calls.map((call) => Number(new URL(call.url).port)))], [38453], "initial pairing must contact only the trusted dialog-selected port");
-    await assert.rejects(bridge.pair("testPairingCode_123456"), /complete port-code/, "a bare code must fail before any network request");
+    await assert.rejects(bridge.pair("testPairingCode_123456"), /完整配对码/, "a bare code must fail before any network request");
 
     const workerStarts = [];
     const originalPollWorker = client.pollWorker.bind(client);

@@ -5,6 +5,8 @@ const { BridgeClient, discover, pair } = require("./lib/bridge");
 const { dispatch, onApprovalRequest, markApprovalJob } = require("./lib/commands");
 const { clearToken, clearServer, chooseExportFolder, getExportFolder } = require("./lib/storage");
 
+const zh = require("./lib/zh-cn");
+
 let client;
 let lastServer;
 let pendingApproval;
@@ -15,7 +17,7 @@ function status(kind, detail) {
   const badge = byId("connectionBadge");
   if (!badge) return;
   badge.className = `badge ${kind}`;
-  badge.textContent = kind === "online" ? "연결됨" : kind === "connecting" ? "연결 중" : "오프라인";
+  badge.textContent = kind === "online" ? "已连接" : kind === "connecting" ? "连接中" : "离线";
   byId("connectionDetail").textContent = detail || "";
 }
 
@@ -27,51 +29,53 @@ function activity(message) {
 
 async function refreshExportFolder() {
   const folder = await getExportFolder();
-  byId("exportFolderDetail").textContent = folder ? `선택됨: ${folder.name}` : "내보내기 폴더가 선택되지 않았습니다.";
+  byId("exportFolderDetail").textContent = folder ? `当前目录：${folder.name}` : "尚未选择导出目录。";
 }
 
 async function initialize() {
   byId("pairButton").addEventListener("click", async () => {
     try {
-      status("connecting", "페어링 중…");
+      status("connecting", "正在配对…");
       const result = await pair(byId("pairCode").value || "");
       byId("pairCode").value = "";
-      activity(`페어링 완료: ${result.serverId}`);
+      activity(`已配对：${result.serverId}`);
       await client.reconnect();
     } catch (error) {
       status("offline", error.message);
-      activity(`페어링 실패: ${error.message}`);
+      activity(`配对失败：${error.message}`);
     }
   });
 
   byId("reconnectButton").addEventListener("click", async () => {
+    try {
       lastServer = await discover();
-    activity(lastServer ? `브리지 발견: ${lastServer.port}` : "브리지를 찾지 못했습니다.");
-    await client.reconnect();
+      activity(lastServer ? `已找到服务，端口 ${lastServer.port}` : "未找到桥接服务。");
+      await client.reconnect();
+    } catch (error) { activity(`重新连接失败：${error.message}`); }
   });
 
   byId("unpairButton").addEventListener("click", async () => {
     try {
-      activity("인증된 브리지의 페어링 토큰을 회전하는 중…");
+      activity("正在撤销配对凭据…");
       const result = await client.unpairAll();
       await clearToken();
       clearServer();
       lastServer = null;
       await client.reconnect();
-      status("offline", "연결이 해제되었습니다.");
-      activity(`서버 ${result.rotated}개에서 토큰을 회전하고 로컬 페어링 토큰을 삭제했습니다.`);
+      status("offline", "已解除配对。");
+      activity(`已重置 ${result.rotated} 个服务的凭据，并清除本地配对信息。`);
     } catch (error) {
-      activity(`연결 해제 실패; 로컬 토큰을 유지했습니다: ${error.message}`);
+      activity(`解除配对失败，已保留本地凭据。原因：${error.message}`);
     }
   });
 
   byId("chooseExportFolderButton").addEventListener("click", async () => {
     try {
       const folder = await chooseExportFolder();
-      activity(`내보내기 폴더 선택: ${folder.name}`);
+      activity(`已选择导出目录：${folder.name}`);
       await refreshExportFolder();
     } catch (error) {
-      activity(`폴더 선택 취소 또는 실패: ${error.message}`);
+      activity(`未选择目录：${error.message}`);
     }
   });
 
@@ -82,10 +86,10 @@ async function initialize() {
       const result = job.kind === "user_assisted" ? { completed: true } : { approved: true };
       await client.resumeJob(job.jobId, job.serverPort, result);
       markApprovalJob(job.jobId, "completed");
-      activity(`승인 완료: ${job.label}`);
+      activity((job.kind === "user_assisted" ? "已完成：" : "已同意：") + zh.label(job));
       pendingApproval = null;
       renderPendingApproval();
-    } catch (error) { activity(`승인 전달 실패: ${error.message}`); }
+    } catch (error) { activity(`发送确认结果失败：${error.message}`); }
   });
 
   byId("rejectJobButton").addEventListener("click", async () => {
@@ -95,16 +99,16 @@ async function initialize() {
       const result = job.kind === "user_assisted" ? { completed: false } : { approved: false };
       await client.cancelJob(job.jobId, job.serverPort, result);
       markApprovalJob(job.jobId, "cancelled");
-      activity(`승인 거부: ${job.label}`);
+      activity((job.kind === "user_assisted" ? "已取消：" : "已拒绝：") + zh.label(job));
       pendingApproval = null;
       renderPendingApproval();
-    } catch (error) { activity(`거부 전달 실패: ${error.message}`); }
+    } catch (error) { activity(`发送拒绝结果失败：${error.message}`); }
   });
 
   onApprovalRequest((job) => {
     pendingApproval = job;
     renderPendingApproval();
-    activity(`사용자 승인 대기: ${job.label}`);
+    activity((job.kind === "user_assisted" ? "等待手动操作：" : "等待审批：") + zh.label(job));
   });
 
   await refreshExportFolder();
@@ -115,9 +119,9 @@ async function initialize() {
     status("offline", error.message || String(error));
   }
   client = new BridgeClient(async (kind, payload, context) => {
-    activity(`실행: ${kind}`);
+    activity(`正在执行：${zh.action(kind, payload)}`);
     const result = await dispatch(kind, payload, context);
-    activity(`완료: ${kind}`);
+    activity(`已完成：${zh.action(kind, payload)}`);
     return result;
   }, status);
   await client.start();
@@ -131,17 +135,17 @@ function renderPendingApproval() {
     return;
   }
   document.body.classList.add("approval-mode");
-  byId("pendingApprovalLabel").textContent = pendingApproval.label;
-  byId("pendingApprovalTitle").textContent = pendingApproval.kind === "user_assisted" ? "수동 작업 대기" : "승인 대기";
+  byId("pendingApprovalLabel").textContent = zh.label(pendingApproval);
+  byId("pendingApprovalTitle").textContent = pendingApproval.kind === "user_assisted" ? "等待手动操作" : "等待审批";
   byId("pendingApprovalRisk").textContent = pendingApproval.kind === "user_assisted"
-    ? `수동 작업: ${pendingApproval.commandId}`
-    : `명령: ${pendingApproval.commandId} · 위험: ${pendingApproval.risk}`;
+    ? `手动操作：${pendingApproval.commandId}`
+    : `命令：${pendingApproval.commandId} · 风险：${zh.risk(pendingApproval.risk)}`;
   byId("pendingApprovalInstruction").textContent = pendingApproval.instruction || "";
   const consequence = byId("pendingApprovalConsequence");
   const digest = byId("pendingApprovalDigest");
   if (pendingApproval.kind === "approval") {
-    consequence.textContent = `실행 결과: ${pendingApproval.consequence}`;
-    digest.textContent = `범위 digest: ${pendingApproval.scopeDigest}`;
+    consequence.textContent = `操作影响：${zh.consequence(pendingApproval.consequence, pendingApproval)}`;
+    digest.textContent = `审批范围摘要：${pendingApproval.scopeDigest}`;
     consequence.classList.remove("hidden");
     digest.classList.remove("hidden");
   } else {
@@ -150,8 +154,8 @@ function renderPendingApproval() {
     consequence.classList.add("hidden");
     digest.classList.add("hidden");
   }
-  byId("approveJobButton").textContent = pendingApproval.kind === "user_assisted" ? "완료" : "승인";
-  byId("rejectJobButton").textContent = pendingApproval.kind === "user_assisted" ? "취소" : "거부";
+  byId("approveJobButton").textContent = pendingApproval.kind === "user_assisted" ? "完成" : "同意";
+  byId("rejectJobButton").textContent = pendingApproval.kind === "user_assisted" ? "取消" : "拒绝";
   card.classList.remove("hidden");
 }
 

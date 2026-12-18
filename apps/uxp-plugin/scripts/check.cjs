@@ -18,7 +18,19 @@ if (!Array.isArray(domains) || domains.length !== expectedLoopbackDomains.length
   errors.push("the complete localhost bridge port range must be explicitly permitted");
 }
 
-const files = ["main.js", "lib/storage.js", "lib/errors.js", "lib/commands.js", "lib/bridge.js"];
+const zh = require("../lib/zh-cn");
+const catalog = require("../../../catalog/commands.json");
+for (const command of catalog) {
+  const job = { commandId: command.id, label: command.labels.ko };
+  if (!/[一-鿿]/.test(zh.label(job))) errors.push("Missing Chinese label for " + command.id);
+  if (!/[一-鿿]/.test(zh.risk(command.risk))) errors.push("Missing risk label for " + command.risk);
+}
+const close = { commandId: "document.close" };
+if (!zh.consequence("Close the active document and discard unsaved changes", close).includes("放弃所有未保存的更改")) {
+  errors.push("Missing unsaved changes warning");
+}
+if (zh.consequence("Custom warning", close) !== "Custom warning") errors.push("Unexpected warning lost");
+const files = ["main.js", "lib/zh-cn.js", "lib/storage.js", "lib/errors.js", "lib/commands.js", "lib/bridge.js"];
 for (const file of files) {
   const source = fs.readFileSync(path.join(root, file), "utf8");
   try { new vm.Script(source, { filename: file }); } catch (error) { errors.push(`${file}: ${error.message}`); }

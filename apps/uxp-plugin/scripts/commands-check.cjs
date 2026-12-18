@@ -103,8 +103,8 @@ Module._load = function load(request, parent, isMain) {
       const shownJob = shown[shown.length - 1];
       assert.strictEqual(shownJob.commandId, id);
       assert.strictEqual(shownJob.kind, "user_assisted");
-      assert(/직접/.test(shownJob.instruction), `${id} must clearly instruct manual Photoshop interaction`);
-      assert(/완료/.test(shownJob.instruction) && /취소/.test(shownJob.instruction), `${id} must explain both completion and cancellation`);
+      assert(/手动/.test(shownJob.instruction), `${id} must clearly instruct manual Photoshop interaction`);
+      assert(/完成/.test(shownJob.instruction) && /取消/.test(shownJob.instruction), `${id} must explain both completion and cancellation`);
     }
 
     await assert.rejects(

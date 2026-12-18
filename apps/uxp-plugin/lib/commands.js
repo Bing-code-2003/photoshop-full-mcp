@@ -15,17 +15,17 @@ const {
 const jobs = new Map();
 const approvalListeners = new Set();
 const USER_ASSISTED_INSTRUCTIONS = Object.freeze({
-  "document.save": "Photoshop에서 파일 > 저장 또는 다른 이름으로 저장을 완료한 뒤 아래의 ‘완료’를 누르세요. 저장하지 않으려면 ‘취소’를 누르세요.",
-  "ui.camera_raw_filter": "Photoshop에서 필터 > Camera Raw 필터를 직접 열고 원하는 조정을 적용한 뒤 아래의 ‘완료’를 누르세요. 작업을 적용하지 않으려면 ‘취소’를 누르세요.",
-  "selection.color_range_dialog": "Photoshop에서 선택 > 색상 범위를 직접 열고 범위를 설정한 뒤 아래의 ‘완료’를 누르세요. 선택을 적용하지 않으려면 ‘취소’를 누르세요.",
-  "selection.select_and_mask_dialog": "Photoshop에서 선택 > 선택 및 마스크를 직접 열고 가장자리와 출력 설정을 완료한 뒤 아래의 ‘완료’를 누르세요. 적용하지 않으려면 ‘취소’를 누르세요.",
-  "filter.liquify_dialog": "Photoshop에서 필터 > 픽셀 유동화를 직접 열고 변형을 적용한 뒤 아래의 ‘완료’를 누르세요. 적용하지 않으려면 ‘취소’를 누르세요.",
-  "filter.vanishing_point_dialog": "Photoshop에서 필터 > 소실점을 직접 열고 평면과 편집을 완료한 뒤 아래의 ‘완료’를 누르세요. 적용하지 않으려면 ‘취소’를 누르세요.",
-  "automation.batch_dialog": "Photoshop에서 파일 > 자동화 > 일괄 처리를 직접 열고 원본·대상·덮어쓰기 옵션을 확인하여 실행한 뒤 아래의 ‘완료’를 누르세요. 실행하지 않으려면 ‘취소’를 누르세요.",
-  "output.print_dialog": "Photoshop에서 파일 > 인쇄를 직접 열고 프린터·용지·색상 설정을 확인하여 인쇄를 완료한 뒤 아래의 ‘완료’를 누르세요. 인쇄하지 않으려면 ‘취소’를 누르세요.",
-  "application.preferences_dialog": "Photoshop에서 편집 > 환경 설정을 직접 열고 원하는 설정을 적용한 뒤 아래의 ‘완료’를 누르세요. 변경하지 않으려면 ‘취소’를 누르세요.",
-  "application.workspace_dialog": "Photoshop에서 창 > 작업 영역을 직접 열고 작업 영역 선택·저장·재설정을 완료한 뒤 아래의 ‘완료’를 누르세요. 변경하지 않으려면 ‘취소’를 누르세요.",
-  "action.record_dialog": "Photoshop의 액션 패널에서 새 액션을 만들고 기록·중지를 직접 완료한 뒤 아래의 ‘완료’를 누르세요. 기록하지 않으려면 ‘취소’를 누르세요."
+  "document.save": "请在 Photoshop 中手动操作：文件 > 存储或存储为。操作结束后点“完成”，不执行请点“取消”。",
+  "ui.camera_raw_filter": "请在 Photoshop 中手动操作：滤镜 > Camera Raw 滤镜。操作结束后点“完成”，不执行请点“取消”。",
+  "selection.color_range_dialog": "请在 Photoshop 中手动操作：选择 > 色彩范围。操作结束后点“完成”，不执行请点“取消”。",
+  "selection.select_and_mask_dialog": "请在 Photoshop 中手动操作：选择 > 选择并遮住。操作结束后点“完成”，不执行请点“取消”。",
+  "filter.liquify_dialog": "请在 Photoshop 中手动操作：滤镜 > 液化。操作结束后点“完成”，不执行请点“取消”。",
+  "filter.vanishing_point_dialog": "请在 Photoshop 中手动操作：滤镜 > 消失点。操作结束后点“完成”，不执行请点“取消”。",
+  "automation.batch_dialog": "请在 Photoshop 中手动操作：文件 > 自动 > 批处理，核对源文件、目标和覆盖选项后再运行。操作结束后点“完成”，不执行请点“取消”。",
+  "output.print_dialog": "请在 Photoshop 中手动操作：文件 > 打印，确认打印机、纸张和颜色设置后再打印。操作结束后点“完成”，不执行请点“取消”。",
+  "application.preferences_dialog": "请在 Photoshop 中手动操作：编辑 > 首选项。操作结束后点“完成”，不执行请点“取消”。",
+  "application.workspace_dialog": "请在 Photoshop 中手动操作：窗口 > 工作区。操作结束后点“完成”，不执行请点“取消”。",
+  "action.record_dialog": "请在 Photoshop 中手动操作：窗口 > 动作，新建动作并录制，完成后停止录制。操作结束后点“完成”，不执行请点“取消”。"
 });
 const USER_ASSISTED_COMMANDS = new Set([
   "document.save", "ui.camera_raw_filter", "selection.color_range_dialog",
@@ -1842,7 +1842,7 @@ async function approvalRequest(payload = {}, context = {}) {
   if (typeof payload.scopeDigest !== "string" || payload.scopeDigest.trim().length < 16) {
     throw new PluginError("PRECONDITION_FAILED", "approval.request requires a scopeDigest of at least 16 characters");
   }
-  return enqueueUserJob(payload, context, "approval", "이 명령의 위험도와 내용을 확인한 뒤 승인 또는 거부하세요.");
+  return enqueueUserJob(payload, context, "approval", "请核对命令及其影响，再选择“同意”或“拒绝”。");
 }
 
 function onApprovalRequest(listener) {

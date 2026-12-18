@@ -20,6 +20,8 @@ body {
 }
 
 main { padding: 12px; }
+#connectionDetail, #pendingApprovalRisk, .approval-consequence { overflow-wrap: anywhere; }
+.badge { flex-shrink: 0; }
 
 header {
   display: flex;
