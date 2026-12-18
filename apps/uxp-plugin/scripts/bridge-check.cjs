@@ -83,6 +83,35 @@ global.fetch = async (url, options) => {
       if (port === 38454) return response(200, { serverId: "shared-server", protocol: bridge.PROTOCOL, port, secretGeneration: 1, pairingRequired: false, proof: "invalid" });
       return response(404);
     };
+    // Validate both implementations against an independent oracle, including a
+    // runtime without WebCrypto, btoa or TextEncoder. Never accept a bad proof.
+    const cryptoNode = require("node:crypto");
+    const descriptors = ["crypto", "btoa", "TextEncoder"].map(name =>
+      [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+    const define = (name, value) => Object.defineProperty(globalThis, name, { configurable: true, value });
+    const token = "test-token";
+    const payload = [bridge.PROTOCOL, "shared-server", "38452", "1", "challenge"].join("\n");
+    const expected = cryptoNode.createHmac("sha256", token).update(payload).digest("base64url");
+    try {
+      define("btoa", undefined);
+      define("TextEncoder", undefined);
+      for (const subtle of [cryptoNode.webcrypto.subtle, undefined, {
+        importKey() { throw new Error("HMAC unsupported"); }, sign() {}
+      }]) {
+        define("crypto", { getRandomValues: bytes => cryptoNode.randomFillSync(bytes), subtle });
+        assert.strictEqual(await bridge.discoveryProof(token, bridge.PROTOCOL, "shared-server", 38452, 1, "challenge"), expected);
+        assert.strictEqual((await bridge.probe(38452, token)).port, 38452);
+        await assert.rejects(bridge.probe(38452, "wrong-token"), error => Boolean(error.discoveryStage));
+      }
+      define("crypto", {});
+      await assert.rejects(bridge.probe(38452, token), error => Boolean(error.discoveryStage));
+    } finally {
+      for (const [name, descriptor] of descriptors) {
+        if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+        else delete globalThis[name];
+      }
+    }
+
     const servers = await bridge.discoverAll("test-token");
     assert.deepStrictEqual(servers.map((server) => server.port), [38452, 38453], "all matching servers should be discovered");
     for (const call of calls.filter((entry) => new URL(entry.url).pathname === "/v1/discovery")) {

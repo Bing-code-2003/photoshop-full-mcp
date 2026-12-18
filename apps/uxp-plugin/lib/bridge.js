@@ -27,9 +27,23 @@ async function readJson(response) {
 }
 
 function base64url(bytes) {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  let out = "", bits = 0, acc = 0;
+  for (const byte of bytes) {
+    acc = (acc << 8) | byte;
+    bits += 8;
+    while (bits >= 6) {
+      bits -= 6;
+      out += alphabet[(acc >>> bits) & 63];
+    }
+  }
+  if (bits) out += alphabet[(acc << (6 - bits)) & 63];
+  return out;
+}
+
+function ascii(value) {
+  if (!/^[\x00-\x7f]+$/.test(value)) throw new Error("Non-ASCII bridge field");
+  return Uint8Array.from(value, c => c.charCodeAt(0));
 }
 
 function randomChallenge() {
@@ -38,27 +52,42 @@ function randomChallenge() {
   return base64url(bytes);
 }
 
+let verifier = "native";
 async function discoveryProof(token, protocol, serverId, port, secretGeneration, challenge) {
-  if (!crypto.subtle || typeof crypto.subtle.importKey !== "function") {
-    throw new Error("This UXP runtime cannot authenticate the local bridge; update Photoshop before reconnecting");
-  }
-  const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey("raw", encoder.encode(token), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const payload = [protocol, serverId, String(port), String(secretGeneration), challenge].join("\n");
-  return base64url(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(payload))));
+  const keyBytes = ascii(token);
+  const data = ascii([protocol, serverId, String(port), String(secretGeneration), challenge].join("\n"));
+  try {
+    if (crypto.subtle && typeof crypto.subtle.importKey === "function" && typeof crypto.subtle.sign === "function") {
+      const key = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+      const result = await crypto.subtle.sign("HMAC", key, data);
+      verifier = "native";
+      return base64url(new Uint8Array(result));
+    }
+  } catch (_) { /* Some UXP hosts expose WebCrypto without HMAC. */ }
+  verifier = "compat";
+  return base64url(require("./hmac-sha256").sign(keyBytes, data));
+}
+
+function failure(stage) {
+  const error = new Error(stage);
+  error.discoveryStage = stage;
+  throw error;
 }
 
 async function probe(port, token) {
-  const challenge = token ? randomChallenge() : null;
+  let challenge;
+  try { challenge = token ? randomChallenge() : null; } catch (_) { failure("安全随机数不可用"); }
   const suffix = challenge ? `?challenge=${encodeURIComponent(challenge)}` : "";
   const response = await fetchWithTimeout(`${baseUrl(port)}/v1/discovery${suffix}`, { method: "GET" });
-  if (!response.ok) return null;
+  if (!response.ok) failure("HTTP " + response.status);
   const data = await readJson(response);
-  if (!data || data.protocol !== PROTOCOL || data.port !== port || !data.serverId) return null;
+  if (!data || data.protocol !== PROTOCOL || data.port !== port || !data.serverId) failure("协议或端口不匹配");
   if (token) {
-    if (!Number.isInteger(data.secretGeneration) || typeof data.proof !== "string") return null;
-    const expected = await discoveryProof(token, data.protocol, data.serverId, data.port, data.secretGeneration, challenge);
-    if (expected.length !== data.proof.length || expected !== data.proof) return null;
+    if (!Number.isInteger(data.secretGeneration) || typeof data.proof !== "string") failure("服务缺少签名");
+    let expected;
+    try { expected = await discoveryProof(token, data.protocol, data.serverId, data.port, data.secretGeneration, challenge); }
+    catch (_) { failure("HMAC-SHA256 计算失败 (" + verifier + ")"); }
+    if (expected.length !== data.proof.length || expected !== data.proof) failure("服务签名验证失败 (" + verifier + ")");
   }
   return data;
 }
@@ -167,12 +196,16 @@ class BridgeClient {
           await this.delay(1500);
           continue;
         }
-        this.servers = await discoverAll(token);
+        const scan = await discoverAllDetailed(token);
+        this.servers = scan.servers;
         this.server = this.servers[0] || null;
-        if (!this.server) throw new Error("Paired bridge is not available");
+        if (!this.server) {
+          const fault = scan.failures.find(f => f.error && f.error.discoveryStage);
+          throw new Error(fault ? "localhost:" + fault.port + " · " + fault.error.discoveryStage : scan.failures.length < LAST_PORT - FIRST_PORT + 1 ? "已配对的服务 ID 不匹配" : "本地服务未响应 (38452–38462)");
+        }
         setServer({ serverId: this.server.serverId, port: this.server.port, protocol: PROTOCOL });
         const ports = this.servers.map((server) => server.port).join(", ");
-        this.onStatus("online", `${this.server.serverId} · ${this.servers.length}개 브리지 (${ports})`);
+        this.onStatus("online", "HMAC " + verifier + " · " + `${this.server.serverId} · ${this.servers.length}개 브리지 (${ports})`);
         this.syncWorkers(token);
         await this.delay(1500);
       } catch (error) {
