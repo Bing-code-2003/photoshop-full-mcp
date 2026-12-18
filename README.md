@@ -14,7 +14,15 @@
 
 Photoshop Full MCP v2 is a local, capability-gated MCP server for Photoshop. It targets the installed Photoshop 2026 (27.9) while avoiding version and install-path assumptions.
 
-## Quick Start for Windows
+## Personal maintenance branch
+
+Use [Install from source](#install-from-source) on `stable` to retain the dependency fixes, panel approvals and Photoshop 27.2 compatibility. This branch uses the v2.0.1 server and bridge protocol 3 from `caeebb6`. Keep the server and UXP plugin together. The upstream release ZIP and updater below can replace these changes.
+
+The plugin verifies HMAC-SHA256 before sending credentials. It uses native WebCrypto when available and falls back to a bundled implementation when the host lacks HMAC support. Both paths require secure random challenges. A signature mismatch always rejects the server. Run `npm --prefix apps/uxp-plugin run check` to test both paths.
+
+The bundled `apps/uxp-plugin/lib/hmac-sha256.js` contains the browser build of `@noble/hashes@1.8.0` (MIT, see the adjacent license). The entry point exports `sign(key, data)` as `hmac(sha256, key, data)` using the hmac and sha256 submodules. The esbuild options are `--platform=browser --bundle --format=cjs --target=es2018`.
+
+## Upstream release installation for Windows
 
 Prerequisites: Windows 10/11, Photoshop 24 or later, [Node.js 20 or later](https://nodejs.org/), and Codex Desktop or the Codex CLI. Photoshop 2026 (27.9) is the reference host.
 
@@ -36,7 +44,7 @@ Run Doctor at any time:
 powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\PS_MCP\app\tools\Doctor.ps1"
 ```
 
-The default approval mode is automatic. Normal editing commands do not require one-by-one approval clicks. See the illustrated [Windows installation guide](docs/INSTALL.md) and [troubleshooting guide](docs/TROUBLESHOOTING.md) for update, removal, and recovery steps.
+The upstream release defaults to automatic approval. The stable source installer registers panel approval in Codex. Normal editing commands do not require one-by-one approval clicks. See the illustrated [Windows installation guide](docs/INSTALL.md) and [troubleshooting guide](docs/TROUBLESHOOTING.md) for update, removal, and recovery steps.
 
 It does **not** claim that every Photoshop UI feature is scriptable. The catalog separates:
 
@@ -53,7 +61,7 @@ It does **not** claim that every Photoshop UI feature is scriptable. The catalog
 - Discovery: ports `38452` through `38462`
 - Pairing: short-lived 128-bit `port-code` capability shown only in a trusted local Windows dialog opened by `photoshop_pairing_begin`
 - Execution: schema validation, capability/risk policy, FIFO queue, `executeAsModal`, one-history grouping, and before/after state verification
-- Approvals: automatic by default; scope-bound one-time tokens, replay protection, path limits, and advanced descriptor allowlists remain enforced
+- Approvals: panel confirmation when registered by the stable source installer; scope-bound one-time tokens, replay protection, path limits, and advanced descriptor allowlists remain enforced
 - Default file bridge: export and confined re-open use the server-owned `%LOCALAPPDATA%\PS_MCP\exports` folder without a picker; a user-selected persistent UXP folder remains optional
 - Advanced raw batchPlay: hidden by default; set `PS_MCP_ADVANCED=confirm` to expose only the parameter-free `deselect` and `invert` descriptors. Other raw descriptors and all raw JSX are rejected before they reach Photoshop
 - Telemetry: none
@@ -64,7 +72,7 @@ Current audited state: 101 command contracts (`87 supported`, `1 experimental`, 
 
 ## Install from source
 
-Release ZIP installation above is recommended. Contributors can instead clone the repository and run:
+From a checkout of the stable branch, run the following commands.
 
 ```powershell
 npm ci --no-audit --no-fund
@@ -97,7 +105,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\PS_MCP\ap
 5. `photoshop_command_execute`
 6. `photoshop_preview_get` after visual changes
 
-Destructive, validation, credit-consuming, and allowlisted advanced commands are approved automatically by the local server, so no Photoshop-panel approval click is needed. `photoshop_approval_request` remains as a compatibility API and immediately returns a completed scope-bound job. Set `PS_MCP_APPROVAL_MODE=panel` only if you intentionally want the former click-to-approve workflow. Path sandboxing, capability status gates, replay protection, and raw descriptor allowlists are not bypassed.
+The stable installer sets `PS_MCP_APPROVAL_MODE=panel` for Codex. Destructive, validation, credit-consuming and allowlisted advanced requests wait for a decision in Photoshop. Ordinary edits may run without a prompt. When launching the server manually, set the same environment variable explicitly. Without it the runtime defaults to automatic approval.
 
 For local host validation, launch a temporary server with `PS_MCP_VALIDATION=confirm`. This exposes `photoshop_validation_request` and `photoshop_command_validate`. They accept only catalogued unverified UXP DOM commands, are automatically approved by default, and operate only on documents named `PS_MCP_VALIDATION_*`. Validation execution never promotes a capability automatically.
 

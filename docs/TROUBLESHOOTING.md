@@ -39,9 +39,9 @@ The bridge binds only to `127.0.0.1`; it is not a LAN service.
 
 Do not retry the same raw descriptor. Use `photoshop_command_search` to find a locale-independent catalog command ID, inspect it with `photoshop_command_describe`, and execute that ID. Unverified and unavailable commands are rejected before reaching Photoshop so they cannot open the native unknown-command dialog.
 
-## Approval buttons appear for every command
+## Check approval mode
 
-Automatic approval is the default. Remove a stale `PS_MCP_APPROVAL_MODE=panel` environment override and restart Codex. Automatic mode still enforces capability gates, path confinement, replay protection, and the advanced descriptor allowlist.
+The stable installer registers `PS_MCP_APPROVAL_MODE=panel` in Codex. Restart Codex after registration and check that `photoshop_host_describe` reports `approvalMode: panel`. An ordinary read or edit does not necessarily require approval.
 
 ## Update signature or digest verification fails
 
