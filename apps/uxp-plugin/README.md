@@ -1,5 +1,7 @@
 # Photoshop Full MCP UXP plugin
 
+> 使用 `stable` 的 Windows 一键安装包时，请先看[中文安装与排查指南](../../INSTALL-zh.md)。常规安装无需 CCX、开发工具或手动配对。
+
 UXP-side bridge for Photoshop Full MCP v2. Load this folder through UXP Developer Tool, open **Plugins → Photoshop Full MCP**, call `photoshop_pairing_begin`, and enter the code shown in the trusted local Windows dialog. The MCP response never contains the code.
 
 The manifest supports Photoshop 24 and later with DOM API v2; the reference runtime for this release is Photoshop 27.9.

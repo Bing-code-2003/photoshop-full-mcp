@@ -1,5 +1,7 @@
 # Windows installation
 
+> 使用 `stable` 的 Windows 一键安装包时，请先看[中文安装与排查指南](../INSTALL-zh.md)。常规安装无需 CCX、开发工具或手动配对。
+
 This guide takes a new user from a GitHub download to a verified `photoshop_host_describe` response. The recommended installation does not depend on a Git checkout and does not require administrator rights.
 
 ## 1. Check prerequisites
