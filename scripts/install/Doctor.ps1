@@ -44,7 +44,10 @@ if (-not $ccxOk) {
         }
     }
 }
-if ($ccxOk) {
+if ($metadata -and $metadata.PSObject.Properties.Name -contains 'externalPlugin') {
+    $externalPath = Join-Path $metadata.externalPlugin 'manifest.json'
+    Add-Check 'uxp-install-path' (Test-Path -LiteralPath $externalPath -PathType Leaf) $externalPath
+} elseif ($ccxOk) {
     Add-Check 'uxp-install-path' $true "Install the packaged UXP plugin by opening: $ccxPath"
 } elseif ($uxpDeveloperTools) {
     $fallbackManifest = if ($metadata) { [string]$metadata.manifestPath } else { 'unavailable' }
@@ -54,11 +57,15 @@ if ($ccxOk) {
     Add-Check 'uxp-install-path' $false "No installed CCX or Adobe UXP Developer Tools was found. Manifest fallback: $fallbackManifest"
 }
 
-$codex = Get-Command codex -ErrorAction SilentlyContinue
+$codex = Find-PsMcpCodex
 if ($SkipCodexRegistration) {
     Add-Check 'codex-registration' $true 'Codex registration check was skipped for this isolated verification.' $false
 } elseif ($codex -and $metadata) {
-    $registration = @(& codex mcp get photoshop_full_mcp 2>$null) -join "`n"
+    $oldEncoding = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+        $registration = @(& codex mcp get photoshop_full_mcp 2>$null) -join "`n"
+    } finally { [Console]::OutputEncoding = $oldEncoding }
     $registrationOk = ($LASTEXITCODE -eq 0) -and $registration.Contains([string]$metadata.entryPoint)
     Add-Check 'codex-registration' $registrationOk ($(if ($registrationOk) { 'photoshop_full_mcp points to the installed runtime.' } else { 'Registration is missing or points to a different runtime.' }))
 } else {

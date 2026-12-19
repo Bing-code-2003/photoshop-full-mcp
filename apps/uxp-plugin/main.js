@@ -3,7 +3,7 @@
 const { entrypoints } = require("uxp");
 const { BridgeClient, discover, pair } = require("./lib/bridge");
 const { dispatch, onApprovalRequest, markApprovalJob } = require("./lib/commands");
-const { clearToken, clearServer, chooseExportFolder, getExportFolder } = require("./lib/storage");
+const { connectInstalledPlugin, clearToken, clearServer, chooseExportFolder, getExportFolder } = require("./lib/storage");
 
 const zh = require("./lib/zh-cn");
 
@@ -32,12 +32,19 @@ async function refreshExportFolder() {
   byId("exportFolderDetail").textContent = folder ? `当前目录：${folder.name}` : "尚未选择导出目录。";
 }
 
+function showManualPairing(show) {
+  byId("manualPairing").classList[show ? "remove" : "add"]("hidden");
+  byId("unpairButton").classList[show ? "add" : "remove"]("hidden");
+}
+
 async function initialize() {
+  showManualPairing(!(await connectInstalledPlugin()));
   byId("pairButton").addEventListener("click", async () => {
     try {
       status("connecting", "正在配对…");
       const result = await pair(byId("pairCode").value || "");
       byId("pairCode").value = "";
+      showManualPairing(false);
       activity(`已配对：${result.serverId}`);
       await client.reconnect();
     } catch (error) {
@@ -60,6 +67,7 @@ async function initialize() {
       const result = await client.unpairAll();
       await clearToken();
       clearServer();
+      showManualPairing(true);
       lastServer = null;
       await client.reconnect();
       status("offline", "已解除配对。");

@@ -3,7 +3,8 @@ param(
     [string]$InstallRoot,
     [string]$PackagePath,
     [switch]$SkipBuild,
-    [switch]$SkipCodexRegistration
+    [switch]$SkipCodexRegistration,
+    [switch]$DeployPlugin
 )
 
 $ErrorActionPreference = 'Stop'
@@ -51,11 +52,31 @@ $toolsTarget = Join-Path $appRoot 'tools'
 $toolsStage = Join-Path $appRoot ('.tools-staging-{0}' -f [Guid]::NewGuid().ToString('N'))
 $toolsBackup = Join-Path $appRoot ('.tools-backup-{0}' -f [Guid]::NewGuid().ToString('N'))
 $currentPath = Join-Path $appRoot 'current.json'
-$oldCurrent = if (Test-Path -LiteralPath $currentPath) { Get-Content -LiteralPath $currentPath -Raw } else { $null }
+$oldCurrent = if (Test-Path -LiteralPath $currentPath) { Get-Content -LiteralPath $currentPath -Encoding UTF8 -Raw } else { $null }
 $targetBackedUp = $false
 $stagePromoted = $false
 $toolsBackedUp = $false
 $toolsPromoted = $false
+$pluginPromoted = $false
+$pluginSaved = $false
+if ($DeployPlugin) {
+    if (!$env:APPDATA -or $resolvedInstallRoot -ne (Get-PsMcpInstallRoot)) { throw 'User profile install required.' }
+    $pluginId = 'com.codex.photoshop-full-mcp'
+    $plugins = Join-Path $env:APPDATA 'Adobe\UXP\Plugins'
+    $external = Join-Path $plugins 'External'
+    $live = Join-Path $external $pluginId
+    $pluginStage = Join-Path $plugins ('.setup-' + [guid]::NewGuid().ToString('N'))
+    $pluginBackup = Join-Path $plugins ('.backup-' + [guid]::NewGuid().ToString('N'))
+    foreach ($dir in @($plugins,$external,$live)) {
+        if ((Test-Path -LiteralPath $dir) -and ((Get-Item -LiteralPath $dir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Refusing to replace a linked folder: $dir"
+        }
+    }
+    if (Test-Path -LiteralPath $live) {
+        $previous = Get-Content -LiteralPath (Join-Path $live 'manifest.json') -Encoding UTF8 -Raw | ConvertFrom-Json
+        if ($previous.id -ne $pluginId) { throw "Unexpected plugin in $live" }
+    }
+}
 
 New-Item -ItemType Directory -Path $versionsRoot -Force | Out-Null
 New-Item -ItemType Directory -Path (Join-Path $resolvedInstallRoot 'exports') -Force | Out-Null
@@ -120,13 +141,35 @@ try {
         uninstallPath = (Join-Path $toolsTarget 'Uninstall.ps1')
     }
     if ($stagedCcxPath) { $currentMetadata['ccxPath'] = Join-Path (Join-Path $toolsTarget 'packages') $ccxSource.Name }
+    if ($DeployPlugin) {
+        $manifest = Get-Content -LiteralPath $manifestPath -Encoding UTF8 -Raw | ConvertFrom-Json
+        if ($manifest.id -ne $pluginId -or $manifest.version -ne $version) { throw 'Unexpected plugin identity or version.' }
+        New-Item -ItemType Directory -Path $external -Force | Out-Null
+        New-Item -ItemType Directory -Path $pluginStage | Out-Null
+        Copy-PsMcpPlugin -Source (Join-Path $target 'uxp-plugin') -Destination $pluginStage
+        $provision = Join-Path $target 'runtime\dist\src\provision.js'
+        Invoke-PsMcpCommand 'node' @($provision,$resolvedInstallRoot,$pluginStage) 'Could not configure the local plugin'
+        if (Test-Path -LiteralPath $live) {
+            [IO.Directory]::Move($live,$pluginBackup)
+            $pluginSaved = $true
+        }
+        [IO.Directory]::Move($pluginStage,$live)
+        $pluginPromoted = $true
+        $currentMetadata['externalPlugin'] = $live
+    }
     Write-PsMcpJsonAtomic -Path $currentPath -Value $currentMetadata
     if (-not $SkipCodexRegistration) {
         Set-PsMcpCodexRegistration -EntryPoint $entryPoint -InstallRoot $resolvedInstallRoot
     }
+    if ($pluginSaved) {
+        Remove-Item -LiteralPath (Join-Path $pluginBackup 'local-setup.json') -Force -ErrorAction SilentlyContinue
+        Write-Host "Previous plugin backup: $pluginBackup"
+    }
     if ($targetBackedUp -and (Test-Path -LiteralPath $backup)) { Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue }
     if ($toolsBackedUp -and (Test-Path -LiteralPath $toolsBackup)) { Remove-Item -LiteralPath $toolsBackup -Recurse -Force -ErrorAction SilentlyContinue }
 } catch {
+    if ($pluginPromoted) { [IO.Directory]::Move($live,$pluginStage) }
+    if ($pluginSaved) { [IO.Directory]::Move($pluginBackup,$live) }
     if ($toolsPromoted -and (Test-Path -LiteralPath $toolsTarget)) { Remove-Item -LiteralPath $toolsTarget -Recurse -Force }
     if ($toolsBackedUp -and (Test-Path -LiteralPath $toolsBackup)) { Move-Item -LiteralPath $toolsBackup -Destination $toolsTarget }
     if ($stagePromoted -and (Test-Path -LiteralPath $target)) { Remove-Item -LiteralPath $target -Recurse -Force }
@@ -138,6 +181,9 @@ try {
     }
     throw
 } finally {
+    if ($DeployPlugin -and (Test-Path -LiteralPath $pluginStage)) {
+        Remove-Item -LiteralPath $pluginStage -Recurse -Force
+    }
     if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
     if (Test-Path -LiteralPath $toolsStage) { Remove-Item -LiteralPath $toolsStage -Recurse -Force }
 }
@@ -148,6 +194,7 @@ Write-Host "UXP manifest: $(Join-Path $target 'uxp-plugin\manifest.json')"
 Write-Host "Node: $nodeVersion"
 if ($SkipCodexRegistration) { Write-Host 'Codex registration was skipped.' } else { Write-Host 'Codex registration: photoshop_full_mcp' }
 Write-Host "Doctor: powershell -NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $toolsTarget 'Doctor.ps1')`""
-Write-Host "Update: powershell -NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $toolsTarget 'Update.ps1')`""
+if ($DeployPlugin) { Write-Host "Update: run Install.cmd from the new stable package." }
+else { Write-Host "Update: powershell -NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $toolsTarget 'Update.ps1')`"" }
 Write-Host "Uninstall: powershell -NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $toolsTarget 'Uninstall.ps1')`""
 if ($stagedCcxPath) { Write-Host "UXP package: $(Join-Path (Join-Path $toolsTarget 'packages') $ccxSource.Name)" }

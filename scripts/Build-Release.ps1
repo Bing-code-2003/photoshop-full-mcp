@@ -61,11 +61,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Production dependency installation failed.' }
 
 $uxpDestination = Join-Path $payloadRoot 'uxp-plugin'
 New-Item -ItemType Directory -Path $uxpDestination -Force | Out-Null
-foreach ($relativePath in @('manifest.json', 'index.html', 'styles.css', 'main.js')) {
-    Copy-Item -LiteralPath (Join-Path $repoRoot "apps\uxp-plugin\$relativePath") -Destination (Join-Path $uxpDestination $relativePath) -Force
-}
-Copy-Item -LiteralPath (Join-Path $repoRoot 'apps\uxp-plugin\lib') -Destination (Join-Path $uxpDestination 'lib') -Recurse -Force
-Copy-Item -LiteralPath (Join-Path $repoRoot 'apps\uxp-plugin\icons') -Destination (Join-Path $uxpDestination 'icons') -Recurse -Force
+Copy-PsMcpPlugin -Source (Join-Path $repoRoot 'apps\uxp-plugin') -Destination $uxpDestination
 
 foreach ($scriptName in @('Common.ps1', 'Install.ps1', 'Doctor.ps1', 'Update.ps1', 'Uninstall.ps1')) {
     $source = Join-Path $repoRoot "scripts\install\$scriptName"

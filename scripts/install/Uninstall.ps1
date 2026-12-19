@@ -10,7 +10,7 @@ $ErrorActionPreference = 'Stop'
 $resolvedInstallRoot = Test-PsMcpSafeRemovalRoot -Path (Get-PsMcpInstallRoot -InstallRoot $InstallRoot)
 
 if (-not $SkipCodexRegistration) {
-    $codex = Get-Command codex -ErrorAction SilentlyContinue
+    $codex = Find-PsMcpCodex
     if ($codex) {
         $listed = @(& codex mcp list 2>$null)
         if ($LASTEXITCODE -eq 0 -and ($listed | Select-String -Pattern '^photoshop_full_mcp\s')) {

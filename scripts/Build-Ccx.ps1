@@ -5,6 +5,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'install\Common.ps1')
 $package = Get-Content -LiteralPath (Join-Path $repoRoot 'package.json') -Raw | ConvertFrom-Json
 $version = [string]$package.version
 $pluginRoot = Join-Path $repoRoot 'apps\uxp-plugin'
@@ -30,11 +31,7 @@ if (Test-Path -LiteralPath $OutputPath) { Remove-Item -LiteralPath $OutputPath -
 if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
 New-Item -ItemType Directory -Path $stagingRoot -Force | Out-Null
 
-foreach ($relativePath in @('manifest.json', 'index.html', 'styles.css', 'main.js')) {
-    Copy-Item -LiteralPath (Join-Path $pluginRoot $relativePath) -Destination (Join-Path $stagingRoot $relativePath) -Force
-}
-Copy-Item -LiteralPath (Join-Path $pluginRoot 'lib') -Destination (Join-Path $stagingRoot 'lib') -Recurse -Force
-Copy-Item -LiteralPath (Join-Path $pluginRoot 'icons') -Destination (Join-Path $stagingRoot 'icons') -Recurse -Force
+Copy-PsMcpPlugin -Source $pluginRoot -Destination $stagingRoot
 
 Compress-Archive -Path (Join-Path $stagingRoot '*') -DestinationPath $zipPath -CompressionLevel Optimal
 Move-Item -LiteralPath $zipPath -Destination $OutputPath -Force

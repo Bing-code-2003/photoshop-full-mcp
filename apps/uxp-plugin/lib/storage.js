@@ -60,6 +60,24 @@ function getPluginInstanceId() {
   return id;
 }
 
+// The installer creates an owner-only file. The server removes it after
+// the first authenticated poll. Store the credential before starting discovery.
+async function connectInstalledPlugin() {
+  const folder = await localFileSystem.getPluginFolder();
+  const entries = await folder.getEntries();
+  const setup = entries.find(entry => entry.name === "local-setup.json");
+  if (setup) {
+    const { token, instance, serverId } = JSON.parse(await setup.read());
+    if (!/^[A-Za-z0-9_-]{32,}$/.test(token || "") || !/^[A-Za-z0-9_-]{8,200}$/.test(instance || "") ||
+        !/^[A-Za-z0-9_-]{8,200}$/.test(serverId || "")) throw new Error("自动连接配置无效，请重新运行安装程序。");
+    if (await getToken() !== token) await setToken(token);
+    if (await getToken() !== token) throw new Error("无法保存本机连接凭据。");
+    localStorage.setItem(INSTANCE_KEY, instance);
+    setServer({ serverId, protocol: "ps-mcp-bridge/3" });
+  }
+  return Boolean(await getToken());
+}
+
 async function chooseExportFolder() {
   const folder = await localFileSystem.getFolder();
   if (!folder) return null;
@@ -111,6 +129,7 @@ async function deleteEntry(entry) {
 }
 
 module.exports = {
+  connectInstalledPlugin,
   getToken,
   setToken,
   clearToken,

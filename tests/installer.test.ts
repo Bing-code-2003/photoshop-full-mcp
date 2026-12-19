@@ -38,6 +38,12 @@ async function writeSignedSidecars(archive: string, version: string, privateKey:
   await writeFile(`${manifestPath}.sig`, `${sign("RSA-SHA256", manifestBytes, privateKey).toString("base64")}\n`);
 }
 
+// Node runs this test file in a separate process. Use Windows PowerShell's
+// own archive module even when npm was started from PowerShell 7.
+if (process.platform === "win32" && process.env.SystemRoot) {
+  process.env.PSModulePath = join(process.env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "Modules");
+}
+
 function powershell(script: string, args: string[], env: NodeJS.ProcessEnv = process.env): string {
   const result = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, ...args], {
     cwd: resolve("."),

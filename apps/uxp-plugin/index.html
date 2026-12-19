@@ -17,14 +17,16 @@
       <section class="card">
         <h2>桥接服务</h2>
         <p id="connectionDetail" class="muted">正在查找本地服务…</p>
-        <label for="pairCode">配对码（含端口号）</label>
-        <div class="row">
-          <sp-textfield id="pairCode" placeholder="38452-配对码"></sp-textfield>
-          <button id="pairButton" class="primary" type="button">配对</button>
+        <div id="manualPairing" class="hidden">
+          <label for="pairCode">配对码（含端口号）</label>
+          <div class="row">
+            <sp-textfield id="pairCode" placeholder="38452-配对码"></sp-textfield>
+            <button id="pairButton" class="primary" type="button">配对</button>
+          </div>
         </div>
         <div class="row wrap">
           <button id="reconnectButton" class="primary" type="button">重新连接</button>
-          <button id="unpairButton" class="danger" type="button">解除配对</button>
+          <button id="unpairButton" class="danger" type="button">解除连接授权</button>
         </div>
       </section>
 

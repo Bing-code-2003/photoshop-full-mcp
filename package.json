@@ -20,6 +20,8 @@
     "evidence:feature": "node scripts/feature-evidence-record.mjs",
     "evidence:core": "node scripts/evidence-core-batch.mjs",
     "test": "node --import tsx --test --test-concurrency=1 tests/*.test.ts",
+    "verify:stable": "npm run check && npm --prefix apps/uxp-plugin run check && npm run build && npm run test:contract && npm test",
+    "package:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Build-OneClick.ps1",
     "test:contract": "node scripts/mcp-contract-smoke.mjs",
     "test:live:export": "node scripts/live-export-matrix.mjs",
     "cleanup:owned-documents": "node scripts/cleanup-owned-documents.mjs",

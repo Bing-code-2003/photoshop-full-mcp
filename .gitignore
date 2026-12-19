@@ -15,3 +15,6 @@ artifacts/
 release-signing-private.*
 *.pfx
 *.p12
+
+# Per-user installer handoff, never part of a release
+local-setup.json

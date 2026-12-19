@@ -8,7 +8,7 @@ import { basename, dirname, extname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import type { BridgeCommand, BridgeResult } from "../packages/contracts/src/index.js";
 import type { ServerConfig } from "./config.js";
-import { persistBridgePairing, refreshBridgeSecret, rotateBridgeSecret, writeEndpointFile } from "./config.js";
+import { finishProvision, persistBridgePairing, refreshBridgeSecret, rotateBridgeSecret, writeEndpointFile } from "./config.js";
 import { PhotoshopMcpError } from "./errors.js";
 import type { JobStore } from "./jobs.js";
 
@@ -64,6 +64,7 @@ export class BridgeServer {
   private port: number | undefined;
   private pairingCode = this.newPairingCode();
   private pairingCodeExpiresAt = Date.now() + 5 * 60_000;
+  private setupChecked = false;
   private paired = false;
   private pluginInstanceId: string | undefined;
   private lastSeenAt: number | undefined;
@@ -397,6 +398,13 @@ export class BridgeServer {
         return;
       }
       this.markSeen(req);
+      if (!this.setupChecked && url.pathname === "/v1/poll") {
+        this.setupChecked = true;
+        void finishProvision(this.config).catch(() => {
+          this.setupChecked = false;
+          console.error("Could not remove the local Photoshop setup file");
+        });
+      }
       if (req.method === "POST" && url.pathname === "/v1/unpair") {
         this.rejectPending("Bridge pairing was revoked");
         await rotateBridgeSecret(this.config);

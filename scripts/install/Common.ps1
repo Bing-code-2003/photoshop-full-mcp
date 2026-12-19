@@ -1,5 +1,31 @@
 Set-StrictMode -Version 2.0
 
+# All distributions and the user's External folder use the same runtime files.
+function Copy-PsMcpPlugin {
+    param(
+        [Parameter(Mandatory = $true)][string]$Source,
+        [Parameter(Mandatory = $true)][string]$Destination
+    )
+    foreach ($item in 'manifest.json','index.html','styles.css','main.js','lib','icons') {
+        Copy-Item -LiteralPath (Join-Path $Source $item) -Destination $Destination -Recurse -Force
+    }
+}
+
+function Find-PsMcpCodex {
+    $command = Get-Command codex -ErrorAction SilentlyContinue
+    if ($command) { return $command }
+    if (!(Get-Command Get-AppxPackage -ErrorAction SilentlyContinue)) { return }
+    $desktop = Get-AppxPackage -Name OpenAI.Codex -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($desktop) {
+        $bin = Join-Path $desktop.InstallLocation 'app\resources'
+        if (Test-Path -LiteralPath (Join-Path $bin 'codex.exe')) {
+            # Limit PATH changes to the installer/diagnostic process.
+            $env:Path = "$bin;$env:Path"
+            return Get-Command codex
+        }
+    }
+}
+
 function Get-PsMcpInstallRoot {
     param([string]$InstallRoot)
     if ($InstallRoot) { return [System.IO.Path]::GetFullPath($InstallRoot) }
@@ -31,7 +57,7 @@ function Assert-PsMcpNode20 {
 function Get-PsMcpPackageVersion {
     param([Parameter(Mandatory = $true)][string]$PackageJson)
     if (-not (Test-Path -LiteralPath $PackageJson -PathType Leaf)) { throw "Missing package metadata: $PackageJson" }
-    $package = Get-Content -LiteralPath $PackageJson -Raw | ConvertFrom-Json
+    $package = Get-Content -LiteralPath $PackageJson -Encoding UTF8 -Raw | ConvertFrom-Json
     if (-not $package.version -or $package.version -notmatch '^[0-9A-Za-z][0-9A-Za-z.+-]*$') {
         throw "Invalid package version in $PackageJson"
     }
@@ -132,7 +158,7 @@ function Read-PsMcpSignedReleaseManifest {
         $rsa.Dispose()
     }
     if (-not $valid) { throw 'Release manifest signature verification failed.' }
-    try { $manifest = Get-Content -LiteralPath $resolvedManifest -Raw | ConvertFrom-Json }
+    try { $manifest = Get-Content -LiteralPath $resolvedManifest -Encoding UTF8 -Raw | ConvertFrom-Json }
     catch { throw 'Release manifest is not valid JSON.' }
     $keyId = Get-PsMcpSha256 -Path $resolvedPublic
     if ($manifest.schema -ne 'photoshop-full-mcp-release/2' -or $manifest.product -ne 'photoshop-full-mcp') { throw 'Release manifest schema or product is invalid.' }
@@ -158,7 +184,7 @@ function Get-PsMcpCurrentMetadata {
     param([Parameter(Mandatory = $true)][string]$InstallRoot)
     $path = Join-Path $InstallRoot 'app\current.json'
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
-    return Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+    return Get-Content -LiteralPath $path -Encoding UTF8 -Raw | ConvertFrom-Json
 }
 
 function Write-PsMcpJsonAtomic {
@@ -185,7 +211,7 @@ function Set-PsMcpCodexRegistration {
         [Parameter(Mandatory = $true)][string]$EntryPoint,
         [Parameter(Mandatory = $true)][string]$InstallRoot
     )
-    $codex = Get-Command codex -ErrorAction SilentlyContinue
+    $codex = Find-PsMcpCodex
     if (-not $codex) { throw 'Codex CLI was not found on PATH.' }
     $configPath = Get-PsMcpCodexConfigPath
     $backup = if ($configPath) { $configPath + ('.ps-mcp-backup-{0}' -f [Guid]::NewGuid().ToString('N')) } else { Join-Path $InstallRoot ('.registration-backup-{0}.toml' -f [Guid]::NewGuid().ToString('N')) }

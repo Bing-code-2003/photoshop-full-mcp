@@ -43,15 +43,14 @@ async function secureOwnerOnly(path: string): Promise<void> {
   }
   if (!process.env.USERNAME) throw new Error("Cannot secure Photoshop MCP secret: Windows user identity is unavailable");
   const identity = process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${process.env.USERNAME}` : process.env.USERNAME;
-  const { stdout } = await execFileAsync("icacls.exe", [path, "/inheritance:r", "/grant:r", `${identity}:(F)`], {
+  await execFileAsync("icacls.exe", [path, "/inheritance:r", "/grant:r", `${identity}:(F)`], {
     windowsHide: true,
     timeout: 5_000,
   });
-  if (!stdout.toLocaleLowerCase().includes(process.env.USERNAME.toLocaleLowerCase())) {
-    throw new Error("Cannot verify owner-only ACL for Photoshop MCP secret");
-  }
   const escapedPath = path.replace(/'/g, "''");
   const aclScript = [
+    // A PowerShell 7 parent can pass incompatible modules to Windows PowerShell.
+    "$env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')",
     "Import-Module Microsoft.PowerShell.Security -ErrorAction Stop",
     "$current=[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value",
     `$entries=@((Get-Acl -LiteralPath '${escapedPath}').Access | ForEach-Object {`,
@@ -65,6 +64,9 @@ async function secureOwnerOnly(path: string): Promise<void> {
   });
   const acl = JSON.parse(aclJson) as { current: string; entries?: Array<{ sid: string; type: string; inherited: boolean }> | { sid: string; type: string; inherited: boolean } };
   const entries = Array.isArray(acl.entries) ? acl.entries : acl.entries ? [acl.entries] : [];
+  if (!entries.some(entry => entry.sid === acl.current && entry.type === "Allow" && !entry.inherited)) {
+    throw new Error("Cannot verify an explicit grant to the current Windows account");
+  }
   const permitted = new Set([acl.current, "S-1-5-18", "S-1-5-32-544"]);
   if (entries.some((entry) => entry.type === "Allow" && (!permitted.has(entry.sid) || entry.inherited))) {
     throw new Error("Photoshop MCP secret ACL grants access outside the current user boundary");
@@ -75,8 +77,9 @@ async function writeOwnerOnly(path: string, value: unknown): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   const temporary = `${path}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
   try {
-    await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, { encoding: "utf8", mode: 0o600, flag: "wx" });
+    await writeFile(temporary, "", { mode: 0o600, flag: "wx" });
     await secureOwnerOnly(temporary);
+    await writeFile(temporary, JSON.stringify(value, null, 2) + "\n", { encoding: "utf8", flag: "r+" });
     await rename(temporary, path);
     await secureOwnerOnly(path);
   } finally {
@@ -208,4 +211,25 @@ async function withSecretLock<T>(dataDir: string, action: () => Promise<T>): Pro
 export async function refreshBridgeSecret(config: ServerConfig): Promise<void> {
   const persisted = await readPersistedSecret(config.dataDir);
   if (persisted) applyPersistedSecret(config, persisted);
+}
+
+// Installed only in the current user's External plugin. Never bundle this file.
+const provisionFile = "local-setup.json";
+
+export async function provisionPlugin(dataDir: string, folder: string): Promise<void> {
+  const config = await loadConfig({ dataDir });
+  const instance = config.pairedPluginInstanceId ?? "uxp_" + randomBytes(16).toString("hex");
+  await writeOwnerOnly(join(folder, provisionFile), {
+    serverId: config.serverId, instance, token: config.bridgeToken,
+  });
+  if (!config.pairedPluginInstanceId) await persistBridgePairing(config, instance);
+}
+
+export async function finishProvision(config: ServerConfig): Promise<void> {
+  if (!process.env.APPDATA || resolve(config.dataDir) !== resolve(defaultDataDir())) return;
+  const file = join(process.env.APPDATA, "Adobe", "UXP", "Plugins", "External", "com.codex.photoshop-full-mcp", provisionFile);
+  if (!existsSync(file)) return;
+  const setup = JSON.parse(await readFile(file, "utf8"));
+  if (setup.serverId === config.serverId && setup.instance === config.pairedPluginInstanceId &&
+      setup.token === config.bridgeToken) await rm(file, { force: true });
 }
